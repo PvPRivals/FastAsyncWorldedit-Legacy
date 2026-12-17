@@ -143,6 +143,7 @@ public class FaweBukkit implements IFawe, Listener {
             public void run() {
                 // This class
                 Bukkit.getPluginManager().registerEvents(FaweBukkit.this, FaweBukkit.this.plugin);
+                Bukkit.getScheduler().runTaskTimer(FaweBukkit.this.plugin, FaweBukkit.this::forgetStalePlayers, 600, 600);
 
                 // The tick limiter
                 try {
@@ -268,7 +269,16 @@ public class FaweBukkit implements IFawe, Listener {
         } else if (obj instanceof Player) {
             Player player = (Player) obj;
             FawePlayer existing = Fawe.get().getCachedPlayer(player.getName());
-            return existing != null ? existing : new BukkitPlayer(player);
+            boolean current = isCurrent(player);
+            if (existing != null && (existing.parent == player || !current)) {
+                return existing;
+            }
+            BukkitPlayer created = new BukkitPlayer(player);
+            if (!current) {
+                // The player already left: their quit was handled, so nothing would ever unregister this one
+                Fawe.get().unregister(created);
+            }
+            return created;
         } else if (obj != null && obj.getClass().getName().contains("EntityPlayer")) {
             try {
                 Method method = obj.getClass().getDeclaredMethod("getBukkitEntity");
@@ -569,6 +579,20 @@ public class FaweBukkit implements IFawe, Listener {
             fp.unregister();
             Fawe.get().unregister(name);
         }
+        // Listeners running after this one can wrap the player again
+        Bukkit.getScheduler().runTask(plugin, this::forgetStalePlayers);
+    }
+
+    /**
+     * Unregisters cached players whose Bukkit player is gone: wrapped after their quit was handled, or left over from
+     * an earlier login. They kept the old CraftPlayer, and the world it was last in, alive.
+     */
+    private void forgetStalePlayers() {
+        Fawe.get().unregisterIf(fp -> fp.parent instanceof Player && !isCurrent((Player) fp.parent));
+    }
+
+    private static boolean isCurrent(Player player) {
+        return player.isOnline() && Bukkit.getPlayer(player.getUniqueId()) == player;
     }
 
     @Override

@@ -87,6 +87,7 @@ import java.lang.management.MemoryUsage;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import javax.management.InstanceAlreadyExistsException;
 import javax.management.Notification;
@@ -745,6 +746,22 @@ public class Fawe {
     public <T> void unregister(String name) {
         FawePlayer player = players.remove(name);
         if (player != null) playersUUID.remove(player.getUUID());
+    }
+
+    /**
+     * Unregisters this exact player instance, leaving a newer one registered under the same name or UUID alone.
+     */
+    public void unregister(FawePlayer player) {
+        players.remove(player.getName(), player);
+        playersUUID.remove(player.getUUID(), player);
+    }
+
+    /**
+     * Unregisters every cached player matching the filter, without the logout cleanup of {@link FawePlayer#unregister()}.
+     */
+    public void unregisterIf(Predicate<FawePlayer> filter) {
+        players.values().removeIf(filter);
+        playersUUID.values().removeIf(filter);
     }
 
     public FawePlayer getCachedPlayer(String name) {
