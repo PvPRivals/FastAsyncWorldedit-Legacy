@@ -228,7 +228,12 @@ public class PGZIPOutputStream extends FilterOutputStream {
         if (bytesWritten >= 0) {
             flush();
 
-            newDeflaterOutputStream(out, newDeflater()).finish();
+            Deflater def = newDeflater();
+            try {
+                newDeflaterOutputStream(out, def).finish();
+            } finally {
+                def.end();
+            }
 
             ByteBuffer buf = ByteBuffer.allocate(8);
             buf.order(ByteOrder.LITTLE_ENDIAN);

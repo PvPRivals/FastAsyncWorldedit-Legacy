@@ -1,16 +1,16 @@
 package com.boydti.fawe.object.io;
 
+import java.io.ByteArrayOutputStream;
 import java.util.concurrent.Callable;
+import java.util.zip.Deflater;
+import java.util.zip.DeflaterOutputStream;
 
 public class PGZIPBlock implements Callable<byte[]> {
     public PGZIPBlock(final PGZIPOutputStream parent) {
-        STATE = new PGZIPThreadLocal(parent);
+        this.parent = parent;
     }
 
-    /**
-     * This ThreadLocal avoids the recycling of a lot of memory, causing lumpy performance.
-     */
-    protected final ThreadLocal<PGZIPState> STATE;
+    private final PGZIPOutputStream parent;
     public static final int SIZE = 64 * 1024;
     // private final int index;
     protected final byte[] in = new byte[SIZE];
@@ -26,16 +26,19 @@ public class PGZIPBlock implements Callable<byte[]> {
     public byte[] call() throws Exception {
         // LOG.info("Processing " + this + " on " + Thread.currentThread());
 
-        PGZIPState state = STATE.get();
-        // ByteArrayOutputStream buf = new ByteArrayOutputStream(in.length);   // Overestimate output size required.
-        // DeflaterOutputStream def = newDeflaterOutputStream(buf);
-        state.def.reset();
-        state.buf.reset();
-        state.str.write(in, 0, in_length);
-        state.str.flush();
+        ByteArrayOutputStream buf = new ByteArrayOutputStream(in.length);   // Overestimate output size required.
+        Deflater def = parent.newDeflater();
+        try {
+            DeflaterOutputStream str = PGZIPOutputStream.newDeflaterOutputStream(buf, def);
+            str.write(in, 0, in_length);
+            str.flush();
+        } finally {
+            // Its native memory would otherwise stay allocated until the garbage collector finds it.
+            def.end();
+        }
 
         // return Arrays.copyOf(in, in_length);
-        return state.buf.toByteArray();
+        return buf.toByteArray();
     }
 
     @Override
